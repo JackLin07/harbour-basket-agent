@@ -13,7 +13,7 @@ help:
 	@echo "  test          Run pytest"
 	@echo "  eval          Run the eval harness (dummy agent until the LLM agent is wired)"
 	@echo "  run           Launch the CLI"
-	@echo "  mcp           Start the MCP server stub (not yet implemented)"
+	@echo "  mcp           Start the MCP server (stdio)"
 	@echo "  docker-build  Build the Docker image"
 	@echo "  clean         Remove venv and caches"
 

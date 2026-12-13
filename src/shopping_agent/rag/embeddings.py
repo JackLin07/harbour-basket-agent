@@ -35,7 +35,7 @@ README section.
 from __future__ import annotations
 
 import hashlib
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
@@ -93,5 +93,90 @@ class HashingEmbedder:
         return l2_normalize(matrix)
 
 
-# TODO: implement SentenceTransformerEmbedder and/or OpenAIEmbedder
-# and a factory build_embedder(settings) similar to shopping_agent.llm.build_client.
+class SentenceTransformerEmbedder:
+    """Local embedder. Requires the optional ``rag`` extra (sentence-transformers)."""
+
+    def __init__(self, model_name: str) -> None:
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise ImportError(
+                "sentence-transformers is not installed. "
+                "pip install 'harbour-basket-agent[rag]' or set EMBEDDING_PROVIDER=hashing."
+            ) from exc
+        self._model = SentenceTransformer(model_name)
+
+    def encode(self, texts: list[str]) -> Vector:
+        encoded = self._model.encode(texts, normalize_embeddings=True)
+        return np.asarray(encoded, dtype=np.float32)
+
+
+class OpenAIEmbedder:
+    """OpenAI or Azure embeddings. xAI chat keys are not used here."""
+
+    def __init__(self, settings: Any | None = None) -> None:
+        from shopping_agent.config import Settings, get_settings
+
+        self.settings: Settings = settings or get_settings()
+        provider = self.settings.embedding_provider.strip().lower()
+        try:
+            if provider == "azure":
+                from openai import AzureOpenAI
+
+                if not self.settings.azure_openai_api_key or not self.settings.azure_openai_endpoint:
+                    raise ValueError("Azure embeddings need AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.")
+                self._client = AzureOpenAI(
+                    api_key=self.settings.azure_openai_api_key,
+                    azure_endpoint=self.settings.azure_openai_endpoint,
+                    api_version=self.settings.azure_openai_api_version,
+                )
+                deployment = self.settings.azure_openai_embedding_deployment
+                if not deployment:
+                    raise ValueError("Azure embeddings need AZURE_OPENAI_EMBEDDING_DEPLOYMENT.")
+                self._model = deployment
+            else:
+                from openai import OpenAI
+
+                if not self.settings.openai_api_key:
+                    raise ValueError("OpenAI embeddings need OPENAI_API_KEY.")
+                self._client = OpenAI(api_key=self.settings.openai_api_key)
+                self._model = self.settings.openai_embedding_model
+        except ImportError as exc:
+            raise ImportError("pip install 'harbour-basket-agent[llm]' to use API embeddings.") from exc
+
+    def encode(self, texts: list[str]) -> Vector:
+        response = self._client.embeddings.create(model=self._model, input=texts)
+        rows = [item.embedding for item in response.data]
+        return l2_normalize(np.asarray(rows, dtype=np.float32))
+
+
+def build_embedder(settings: Any | None = None) -> EmbeddingClient:
+    """Pick an embedder from settings.
+
+    sentence-transformers is the default, but it is an optional extra. When
+    that package is missing, this falls back to the hashing embedder so the
+    retriever still runs offline. That fallback is a wiring baseline, not the
+    quality you would ship.
+    """
+    import warnings
+
+    from shopping_agent.config import get_settings
+
+    settings = settings or get_settings()
+    provider = settings.embedding_provider.strip().lower()
+    if provider == "hashing":
+        return HashingEmbedder()
+    if provider in {"openai", "azure"}:
+        return OpenAIEmbedder(settings)
+    if provider in {"sentence-transformers", "sentence_transformers", "local"}:
+        try:
+            return SentenceTransformerEmbedder(settings.sentence_transformers_model)
+        except ImportError:
+            warnings.warn(
+                "sentence-transformers is not installed; using the hashing embedder. "
+                "Install the rag extra for real semantic search.",
+                stacklevel=2,
+            )
+            return HashingEmbedder()
+    warnings.warn(f"Unknown EMBEDDING_PROVIDER {provider!r}; using the hashing embedder.", stacklevel=2)
+    return HashingEmbedder()

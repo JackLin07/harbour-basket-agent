@@ -1,4 +1,4 @@
-"""Provider-agnostic LLM client interface. Implementations are in progress."""
+"""Provider-agnostic LLM client. OpenAI, xAI, Azure OpenAI, and Anthropic."""
 
 from shopping_agent.llm.client import (
     LLMClient,

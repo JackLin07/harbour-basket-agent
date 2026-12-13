@@ -1,7 +1,7 @@
 """Eval runner.
 
 Loads evals/test_cases.yaml, runs each case through an agent, scores tool-call
-agreement, optionally calls the LLM judge (TODO), and writes
+agreement, calls the LLM judge when a client is configured, and writes
 evals/results/latest.json plus evals/results/latest.md.
 """
 
@@ -70,7 +70,26 @@ def _build_agent(kind: str, service: ShoppingService, customer_id: str):
     raise ValueError(f"Unknown agent kind {kind!r}. Use 'dummy' or 'real'.")
 
 
-def run_case(agent: Any, case: dict[str, Any]) -> dict[str, Any]:
+def _judge_client_for(agent_kind: str) -> Any | None:
+    """Build a judge client only for the real agent, and only when a key is set.
+
+    The dummy suite must stay offline. judge_case raises when this returns None,
+    and the runner records that as judge_status "not_implemented".
+    """
+    if agent_kind != "real":
+        return None
+    settings = get_settings()
+    if not settings.has_llm_credentials:
+        return None
+    try:
+        from shopping_agent.llm.client import build_client
+
+        return build_client(settings, model=settings.resolved_judge_model())
+    except Exception:
+        return None
+
+
+def run_case(agent: Any, case: dict[str, Any], *, judge_client: Any | None = None) -> dict[str, Any]:
     customer_id = case.get("customer_id") or get_settings().default_customer_id
     # Fresh service per case so carts / issues do not leak across the suite.
     if hasattr(agent, "service"):
@@ -104,7 +123,7 @@ def run_case(agent: Any, case: dict[str, Any]) -> dict[str, Any]:
         try:
             from shopping_agent.evals.judge import judge_case
 
-            verdict = judge_case(case=case, result_text=text, tool_calls=tool_calls)
+            verdict = judge_case(case=case, result_text=text, tool_calls=tool_calls, client=judge_client)
             judge = {
                 "passed": verdict.passed,
                 "score": verdict.score,
@@ -164,9 +183,9 @@ def render_markdown(run: dict[str, Any]) -> str:
         f"- Mean tool F1: {run['summary']['mean_tool_f1']}\n"
         f"- Judge: {run['summary']['judge_status']}\n\n"
         f"{table}\n\n"
-        f"LLM-as-judge is a TODO until "
-        f"`shopping_agent.evals.judge.judge_case` is implemented. Tool-match is a deterministic "
-        f"baseline (expected tool names vs actual).\n"
+        f"Tool-match is a deterministic baseline (expected tool names vs actual). "
+        f"The LLM-as-judge runs for `--agent real` when an API key is configured. "
+        f"The dummy agent leaves the judge unset so this report stays offline.\n"
     )
 
 
@@ -181,11 +200,12 @@ def run_suite(
     # Shared unused service just so we have a constructor hook; each case resets it.
     service = ShoppingService.default()
     agent = _build_agent(agent_kind, service, get_settings().default_customer_id)
+    judge_client = _judge_client_for(agent_kind)
     results = []
     for case in cases:
         if progress:
             progress(f"running {case['id']}: {case.get('title', '')}")
-        results.append(run_case(agent, case))
+        results.append(run_case(agent, case, judge_client=judge_client))
 
     f1s = [case["tool_agreement"]["f1"] for case in results]
     mean_f1 = round(sum(f1s) / len(f1s), 3) if f1s else 0.0

@@ -1,5 +1,9 @@
+import pytest
+
 from shopping_agent.evals.dummy_agent import DummyAgent
+from shopping_agent.evals.judge import JudgeNotImplementedError, judge_case, parse_judge_json
 from shopping_agent.evals.runner import load_cases, run_suite, tool_agreement
+from shopping_agent.llm.client import LLMResponse
 
 
 def test_eval_set_size():
@@ -50,3 +54,27 @@ def test_run_suite_with_dummy(tmp_path):
     # Dummy agent is a keyword router, so it will not pass every case
     # (policy cases expect retrieve_knowledge). The harness must still finish.
     assert run["summary"]["judge_status"] == "not_implemented"
+
+
+class _JudgeScript:
+    def complete(self, messages, *, tools=None, tool_choice="auto", temperature=0.2):  # noqa: ANN001
+        return LLMResponse(text='Note.\n{"passed": true, "score": 4, "reason": "Named the avocado and the price."}')
+
+
+def test_judge_parses_fenced_json_and_requires_a_client():
+    with pytest.raises(JudgeNotImplementedError):
+        judge_case(case={"prompt": "hi", "rubric": "be correct"}, result_text="hello", tool_calls=[])
+
+    verdict = judge_case(
+        case={"prompt": "avocados", "rubric": "name a real product", "expected_tools": ["search_products"]},
+        result_text="Hass Avocados, HB-1001.",
+        tool_calls=[{"name": "search_products", "arguments": {"query": "avocado"}}],
+        client=_JudgeScript(),
+    )
+    assert verdict.passed is True
+    assert verdict.score == 4.0
+    assert "avocado" in verdict.reason
+
+    missing = parse_judge_json("no json here")
+    assert missing["passed"] is None
+    assert missing["score"] is None

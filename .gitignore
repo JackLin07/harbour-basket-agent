@@ -21,6 +21,7 @@ htmlcov/
 # Eval outputs (keep the folder, ignore generated reports)
 evals/results/*.json
 evals/results/*.md
+evals/results/traces/
 !evals/results/.gitkeep
 
 # Local RAG indexes
