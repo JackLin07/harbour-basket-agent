@@ -1,1 +1,1 @@
-"""MCP server that exposes the shopping tools. Not yet implemented."""
+"""MCP server that exposes the shopping tools over stdio."""

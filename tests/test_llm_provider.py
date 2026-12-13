@@ -11,7 +11,14 @@ from shopping_agent.config import (
     XAI_API_BASE_URL,
     Settings,
 )
-from shopping_agent.llm.client import get_provider_endpoint
+from shopping_agent.llm.client import (
+    UnconfiguredLLMClient,
+    anthropic_tools,
+    build_client,
+    get_provider_endpoint,
+    to_anthropic_messages,
+    to_openai_messages,
+)
 
 
 def test_openai_defaults():
@@ -110,3 +117,55 @@ def test_env_model_overrides(monkeypatch):
     endpoint = get_provider_endpoint(settings)
     assert endpoint.model == "grok-4.3"
     assert endpoint.judge_model == "grok-4.7"
+
+
+def test_build_client_without_key_is_unconfigured():
+    client = build_client(Settings(llm_provider="openai", openai_api_key=None))
+    assert isinstance(client, UnconfiguredLLMClient)
+    with pytest.raises(NotImplementedError):
+        client.complete([{"role": "user", "content": "hello"}])
+
+
+def test_message_translation_round_trip_shape():
+    messages = [
+        {"role": "system", "content": "Be brief."},
+        {"role": "user", "content": "Find avocados."},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "call-1", "name": "search_products", "arguments": {"query": "avocado"}}],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": '{"ok": true}'},
+        {"role": "tool", "tool_call_id": "call-2", "content": '{"ok": true}'},
+    ]
+    openai_messages = to_openai_messages(messages)
+    assert openai_messages[0]["role"] == "system"
+    assert openai_messages[2]["tool_calls"][0]["function"]["name"] == "search_products"
+    assert openai_messages[2]["tool_calls"][0]["function"]["arguments"] == '{"query": "avocado"}'
+    assert openai_messages[3]["role"] == "tool"
+
+    system, anthropic_messages = to_anthropic_messages(messages)
+    assert system == "Be brief."
+    assert anthropic_messages[0]["role"] == "user"
+    tool_uses = [block for block in anthropic_messages[1]["content"] if block["type"] == "tool_use"]
+    assert tool_uses[0]["name"] == "search_products"
+    assert tool_uses[0]["input"] == {"query": "avocado"}
+    # Consecutive tool results must be one user message.
+    assert anthropic_messages[2]["role"] == "user"
+    assert len(anthropic_messages[2]["content"]) == 2
+    assert anthropic_messages[2]["content"][0]["type"] == "tool_result"
+
+    converted = anthropic_tools(
+        [
+            {
+                "type": "function",
+                "function": {
+                    "name": "view_cart",
+                    "description": "Show the cart.",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+            }
+        ]
+    )
+    assert converted[0]["name"] == "view_cart"
+    assert "input_schema" in converted[0]

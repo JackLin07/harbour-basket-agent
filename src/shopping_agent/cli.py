@@ -3,7 +3,7 @@
 Subcommands `search`, `cart`, `orders`, and `issues` talk to the backend
 directly so you can explore the synthetic data without an API key.
 
-`chat` should call ShoppingAgent.run() once the loop is implemented.
+`chat` calls ShoppingAgent.run(). It needs an API key.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     issue.add_argument("--order-id")
     issue.add_argument("--type", dest="issue_type", default="other")
 
-    chat = sub.add_parser("chat", help="Talk to the agent (not yet implemented).")
+    chat = sub.add_parser("chat", help="Talk to the shopping agent (needs an API key).")
     chat.add_argument("message")
     return parser
 

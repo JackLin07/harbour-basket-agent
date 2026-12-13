@@ -12,9 +12,12 @@ customers, orders, and policies are synthetic — see
 
 ## Status
 
-Work in progress: backend, synthetic data, eval harness, tracing and CI are
-done; agent loop, tool calling, RAG retriever, MCP server and LLM-as-judge
-are in progress.
+Backend, synthetic data, eval harness, tracing, and CI are done. The
+hand-written agent loop, tool calling, RAG retriever, MCP server, provider
+clients (OpenAI, xAI, Azure OpenAI, Anthropic), and LLM-as-judge are
+implemented. Live scores for the 30-case suite still need an API key; the
+dummy-agent report runs with no key. Notes from the implementation are in
+[`docs/implementation-log.md`](docs/implementation-log.md).
 
 ## Pitch
 
@@ -54,14 +57,14 @@ make test          # backend tests
 make eval          # eval harness with a dummy (non-LLM) agent
 ```
 
-To run the LLM agent once the loop is wired:
+To run the LLM agent:
 
 ```bash
 cp .env.example .env
 # add OPENAI_API_KEY, or XAI_API_KEY (and LLM_PROVIDER=xai), or AZURE_OPENAI_*, or ANTHROPIC_API_KEY
 harbour-basket chat "I want some ripe avocados for smashed avo"
 make eval
-# later: python -m shopping_agent.evals.runner --agent real
+python -m shopping_agent.evals.runner --agent real
 ```
 
 ### Using xAI Grok
@@ -78,8 +81,8 @@ XAI_API_KEY=your-key
 ```
 
 `get_provider_endpoint()` in `src/shopping_agent/llm/client.py` fills in
-`base_url=https://api.x.ai/v1`, the key, and the model. When wiring the LLM
-client, construct the official OpenAI SDK client with those values — one
+`base_url=https://api.x.ai/v1`, the key, and the model. `build_client()`
+constructs the official OpenAI SDK client with those values, so one
 implementation covers both OpenAI and Grok.
 
 Defaults were taken from [xAI models](https://docs.x.ai/docs/models):
@@ -98,7 +101,7 @@ flowchart LR
         Host[MCP host]
     end
 
-    subgraph agent [In progress]
+    subgraph agent [Agent]
         Loop[Hand-written agent loop]
         Guard[Guardrails]
         Tools[Tool schemas]
@@ -108,7 +111,7 @@ flowchart LR
     end
 
     subgraph ready [Done]
-        LLM[LLM client interface]
+        LLM[LLM client]
         Svc[ShoppingService]
         Cat[Catalogue search]
         Cart[Cart store]
@@ -149,14 +152,14 @@ evals/test_cases.yaml  30 eval cases + rubrics
 evals/results/         latest.md / latest.json (generated)
 src/shopping_agent/
   backend/             catalogue, cart, orders, issues, ShoppingService
-  agent/               loop, tools, guardrails          ← in progress
-  rag/                 chunks + cosine helpers; retriever in progress
-  llm/                 provider-agnostic client interface (stub)
-  mcp_server/          official MCP SDK stub            ← in progress
-  evals/               runner + dummy agent; judge in progress
+  agent/               loop, tools, guardrails
+  rag/                 chunks, embeddings, in-memory retriever
+  llm/                 OpenAI-compatible, Azure, and Anthropic clients
+  mcp_server/          MCP Python SDK v2 server (stdio)
+  evals/               runner, dummy agent, LLM-as-judge
   tracing.py           JSONL / stderr tracer (ready to hook up)
   cli.py               search / cart / orders / chat
-tests/                 backend tests + skipped agent placeholders
+tests/                 backend tests and offline agent tests
 ```
 
 ## Design trade-offs
@@ -183,11 +186,15 @@ The suite lives in [`evals/test_cases.yaml`](evals/test_cases.yaml) (30 cases:
 catalogue constraints, basket building, order status, issues/refunds, policy
 questions, out-of-scope, and prompt-injection).
 
-Run `make eval` (dummy agent) or
-`python -m shopping_agent.evals.runner --agent real` once the agent loop is wired.
+Run `make eval` for the dummy agent (no API key). Run
+`python -m shopping_agent.evals.runner --agent real` to send the same 30 cases
+through the tool-calling loop. That command also runs the LLM-as-judge when a
+key is configured. The dummy report leaves the judge unset on purpose, so
+`make eval` stays offline.
 
-**Results coming soon.** Scores will be pasted here from `evals/results/latest.md`
-after the real agent is run against the 30-case suite.
+Live scores are not checked in. Paste `evals/results/latest.md` here after a
+real run. The offline tests cover tool dispatch, the loop, guardrails, and
+the retriever with a scripted model, not a hosted one.
 
 ## What I would do in production
 

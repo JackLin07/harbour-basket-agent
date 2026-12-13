@@ -1,4 +1,4 @@
-"""Hand-written agent loop, tool schemas, and guardrails — in progress."""
+"""Hand-written agent loop, tool schemas, and guardrails."""
 
 from shopping_agent.agent.loop import AgentResult, ShoppingAgent
 

@@ -1,5 +1,6 @@
 # Lightweight runtime image. Build with: make docker-build
-# Runtime image for the CLI and, once implemented, the agent and MCP server.
+# Runtime image for the CLI. The agent needs the llm extra and an API key.
+# The MCP server needs the mcp extra: pip install 'harbour-basket-agent[mcp]'.
 FROM python:3.12-slim
 
 WORKDIR /app
