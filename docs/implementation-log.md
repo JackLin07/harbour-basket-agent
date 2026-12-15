@@ -142,3 +142,35 @@ no scores were pasted into the README.
 offline tests cover dispatch, the loop, guardrails, retrieval wiring, and
 judge JSON parsing. They do not cover whether a hosted model picks the right
 tool.
+
+### 12. A key in the parent folder is invisible to this app
+
+A real-agent run from `/agent/repos` scored 4/30 with mean tool F1 0.133 and
+`judge=not_implemented`. Those four passes were E23–E26, the guardrail
+refusals. Every other case recorded `No LLM provider is configured`. The key
+lived in `/agent/repos/.env`. `config.py` loads `harbour-basket-agent/.env`
+only, from the package location, not from the shell's current directory.
+The OpenAI SDK was also missing, so the xAI client could not be constructed
+even after the file was copied into place.
+
+**Lesson:** 4/30 with F1 0.133 and a judge status of `not_implemented` means
+the model was never called. Check `evals/results/latest.json` for the error
+string before tuning prompts. The env file has to sit next to `pyproject.toml`.
+
+### 13. The judge graded answers without seeing tool results
+
+After the env file and the OpenAI SDK were in place, a real run on 15 Dec 2026
+scored 28/30 tool-match, mean tool F1 0.967. The judge passed only 12/30 and
+its reasons said prices and stock were invented. The judge prompt sent tool
+names and arguments and dropped `result`, so a price that came back from
+`search_products` looked unsupported.
+
+The two tool-match misses were real. E15 checked the order and retrieved
+policy, then said a refund had been logged without calling `report_issue`.
+E30 added the olive oil and retrieved the delivery policy, but never called
+`view_cart`.
+
+**Lesson:** a judge that cannot see the tool payload will punish grounded
+answers. Include the result, truncated, in the transcript. Tool-match and the
+judge are different scores. Do not treat a low judge score as a failed tool
+call until you have read the reason.

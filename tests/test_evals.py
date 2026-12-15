@@ -57,7 +57,11 @@ def test_run_suite_with_dummy(tmp_path):
 
 
 class _JudgeScript:
+    def __init__(self) -> None:
+        self.messages: list = []
+
     def complete(self, messages, *, tools=None, tool_choice="auto", temperature=0.2):  # noqa: ANN001
+        self.messages = messages
         return LLMResponse(text='Note.\n{"passed": true, "score": 4, "reason": "Named the avocado and the price."}')
 
 
@@ -65,15 +69,24 @@ def test_judge_parses_fenced_json_and_requires_a_client():
     with pytest.raises(JudgeNotImplementedError):
         judge_case(case={"prompt": "hi", "rubric": "be correct"}, result_text="hello", tool_calls=[])
 
+    client = _JudgeScript()
     verdict = judge_case(
         case={"prompt": "avocados", "rubric": "name a real product", "expected_tools": ["search_products"]},
         result_text="Hass Avocados, HB-1001.",
-        tool_calls=[{"name": "search_products", "arguments": {"query": "avocado"}}],
-        client=_JudgeScript(),
+        tool_calls=[
+            {
+                "name": "search_products",
+                "arguments": {"query": "avocado"},
+                "result": {"products": [{"id": "HB-1001", "price_aud": 3.2}]},
+            }
+        ],
+        client=client,
     )
     assert verdict.passed is True
     assert verdict.score == 4.0
     assert "avocado" in verdict.reason
+    assert "HB-1001" in client.messages[-1]["content"]
+    assert "3.2" in client.messages[-1]["content"]
 
     missing = parse_judge_json("no json here")
     assert missing["passed"] is None

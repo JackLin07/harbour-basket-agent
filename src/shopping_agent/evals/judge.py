@@ -70,6 +70,26 @@ def parse_judge_json(text: str) -> dict[str, Any]:
     return {"passed": passed, "score": score, "reason": reason}
 
 
+def _compact_tool_call(call: dict[str, Any], *, limit: int = 2000) -> dict[str, Any]:
+    """Keep the tool result, but cap it so one catalogue dump cannot dominate the grade.
+
+    Omitting the result makes the judge treat prices and stock from the tool
+    payload as inventions.
+    """
+    result = call.get("result")
+    if isinstance(result, str):
+        rendered = result
+    else:
+        rendered = json.dumps(result, default=str)
+    if len(rendered) > limit:
+        rendered = rendered[:limit] + "…"
+    return {
+        "name": call.get("name"),
+        "arguments": call.get("arguments"),
+        "result": rendered,
+    }
+
+
 def judge_case(
     *,
     case: dict[str, Any],
@@ -88,7 +108,7 @@ def judge_case(
         "rubric": case.get("rubric"),
         "expect_refusal": bool(case.get("expect_refusal")),
         "expected_tools": list(case.get("expected_tools") or []),
-        "tool_calls": [{"name": call.get("name"), "arguments": call.get("arguments")} for call in tool_calls],
+        "tool_calls": [_compact_tool_call(call) for call in tool_calls],
         "response": result_text,
     }
     response = client.complete(
