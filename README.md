@@ -15,8 +15,9 @@ customers, orders, and policies are synthetic — see
 Backend, synthetic data, eval harness, tracing, and CI are done. The
 hand-written agent loop, tool calling, RAG retriever, MCP server, provider
 clients (OpenAI, xAI, Azure OpenAI, Anthropic), and LLM-as-judge are
-implemented. Live scores for the 30-case suite still need an API key; the
-dummy-agent report runs with no key. Notes from the implementation are in
+implemented. A live run on 15 Dec 2026 scored 29/30 tool-match and 25/30 on
+the judge. What is still open is in [`docs/todos.md`](docs/todos.md). Notes
+from the build are in
 [`docs/implementation-log.md`](docs/implementation-log.md).
 
 ## Pitch
@@ -192,9 +193,10 @@ through the tool-calling loop. That command also runs the LLM-as-judge when a
 key is configured. The dummy report leaves the judge unset on purpose, so
 `make eval` stays offline.
 
-Live scores are not checked in. Paste `evals/results/latest.md` here after a
-real run. The offline tests cover tool dispatch, the loop, guardrails, and
-the retriever with a scripted model, not a hosted one.
+A live run on 15 Dec 2026, 5:59 pm Sydney, scored 29/30 tool-match (mean F1
+0.983) and 25/30 on the judge. The generated report stays in
+`evals/results/latest.md` and is not committed. The misses are listed in
+[`docs/todos.md`](docs/todos.md).
 
 ## What I would do in production
 
