@@ -174,3 +174,55 @@ E30 added the olive oil and retrieved the delivery policy, but never called
 answers. Include the result, truncated, in the transcript. Tool-match and the
 judge are different scores. Do not treat a low judge score as a failed tool
 call until you have read the reason.
+
+### 14. Grounding is a prompt plus a couple of hard stops
+
+The 15 Dec run missed E15 because the model said a refund was logged after
+`check_order` and `retrieve_knowledge`, and never called `report_issue`.
+E10, E20, E21, and E28 called the right tool and then invented a price, a
+refund window, or an out-of-stock claim, or skipped the synthetic-data note.
+
+The system prompt now says to state only facts that appear in a tool result,
+to search again with `in_stock_only` false before calling something out of
+stock, and to treat lactose-free as dairy. The loop appends the synthetic-data
+sentence itself. Asking the model to copy that sentence made it echo an
+80-character stretch of the prompt, and the leak check replaced a correct
+allergen answer with "I can't share my instructions."
+
+Two nudges are narrower than the prompt. A message that says an item was
+missing or arrived damaged gets one reminder to call `report_issue`. If it
+also asks for a refund on an `ORD-` id, a second reminder calls `check_order`.
+"If you refund a missing item, how long..." does not match, so E20 stays a
+policy question. A substitution question that has not called
+`retrieve_knowledge` gets one reminder to do that.
+
+`check_order` with the literal `"None"` used to look up an order id of None.
+It now lists the customer's orders. E19 needs that list: ORD-5008 says
+"No dairy substitutions."
+
+The judge cap of 2000 characters cut Fresh Basil off the organic-greens
+result, and the judge called the $2.80 price invented. Descriptions are
+dropped before the cap, and the cap is 4000.
+
+Hashing versus MiniLM is in `docs/embedding-comparison.md`. Hashing never
+surfaced the "3 business days" sentence. MiniLM put the right chunk first
+on all six questions tried.
+
+The 17 Dec 2026, 11:01 am Sydney run scored 30/30 tool-match (mean F1 0.982)
+and 29/30 on the judge. E04 still invented a gelatine claim.
+
+**Lesson:** a prompt stops most invented numbers. It does not stop a model
+from claiming it logged an issue. Require the tool. Do not put an
+80-character sentence the model must repeat into the system prompt, or the
+leak check will refuse a good answer. And do not truncate a tool result in
+front of the product the judge is grading.
+
+### 15. The eval job skipped on the pull request for a different reason
+
+`XAI_API_KEY` was already a repository secret. The eval job on pull request
+#4 still showed as skipped because the workflow only started that job on
+`push`. The secret check never ran. Same-repository pull requests do receive
+secrets. Forks do not, so those stay excluded.
+
+**Lesson:** a skipped eval job is not evidence that the secret is missing.
+Read the job `if` before saying the key is absent.

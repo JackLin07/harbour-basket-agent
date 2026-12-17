@@ -70,17 +70,31 @@ def parse_judge_json(text: str) -> dict[str, Any]:
     return {"passed": passed, "score": score, "reason": reason}
 
 
-def _compact_tool_call(call: dict[str, Any], *, limit: int = 2000) -> dict[str, Any]:
+# Descriptions are long and push later products past the judge's cap.
+# The grade only needs the facts a reply is allowed to state.
+_DROP_FROM_JUDGE = {"description", "image_url", "image", "nutrition", "ingredients"}
+
+
+def _slim_for_judge(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _slim_for_judge(item) for key, item in value.items() if key not in _DROP_FROM_JUDGE}
+    if isinstance(value, list):
+        return [_slim_for_judge(item) for item in value]
+    return value
+
+
+def _compact_tool_call(call: dict[str, Any], *, limit: int = 4000) -> dict[str, Any]:
     """Keep the tool result, but cap it so one catalogue dump cannot dominate the grade.
 
     Omitting the result makes the judge treat prices and stock from the tool
-    payload as inventions.
+    payload as inventions. Dropping descriptions keeps later products inside
+    the cap. A raw cut at 2000 hid HB-1122 and the judge called its price invented.
     """
     result = call.get("result")
     if isinstance(result, str):
         rendered = result
     else:
-        rendered = json.dumps(result, default=str)
+        rendered = json.dumps(_slim_for_judge(result), default=str)
     if len(rendered) > limit:
         rendered = rendered[:limit] + "…"
     return {

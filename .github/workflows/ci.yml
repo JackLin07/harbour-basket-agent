@@ -28,11 +28,11 @@ jobs:
         run: pytest
 
   eval:
-    # Optional: later steps run only when an API key is present as a repo secret.
-    # Presence is checked at step level (job-level if cannot use secrets).
-    # Safe to skip on a fork or before you add a key.
+    # The key check has to be a step. A job-level if cannot read secrets.
+    # Same-repo pull requests receive repository secrets. Forks do not, so
+    # those runs stay skipped.
     needs: lint-and-test
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Check for API key

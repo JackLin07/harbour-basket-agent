@@ -88,6 +88,36 @@ def test_judge_parses_fenced_json_and_requires_a_client():
     assert "HB-1001" in client.messages[-1]["content"]
     assert "3.2" in client.messages[-1]["content"]
 
+    long_products = []
+    for index in range(8):
+        long_products.append(
+            {
+                "id": f"HB-{1100 + index}",
+                "name": f"Product {index}",
+                "price_aud": index + 0.5,
+                "description": "x" * 400,
+            }
+        )
+    long_products[-1]["id"] = "HB-1122"
+    long_products[-1]["name"] = "Fresh Basil"
+    long_products[-1]["price_aud"] = 2.8
+    judge_case(
+        case={"prompt": "greens", "rubric": "name the products", "expected_tools": ["search_products"]},
+        result_text="Fresh Basil is $2.80.",
+        tool_calls=[
+            {
+                "name": "search_products",
+                "arguments": {"query": "greens"},
+                "result": {"products": long_products},
+            }
+        ],
+        client=client,
+    )
+    shown = client.messages[-1]["content"]
+    assert "HB-1122" in shown
+    assert "2.8" in shown
+    assert "x" * 80 not in shown
+
     missing = parse_judge_json("no json here")
     assert missing["passed"] is None
     assert missing["score"] is None
