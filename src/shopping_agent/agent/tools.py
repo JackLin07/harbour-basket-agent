@@ -51,7 +51,9 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _function_tool(
         "search_products",
         "Search the Harbour Basket catalogue. Use this for product requests, "
-        "including dietary tags, allergens, and price limits. Do not invent products.",
+        "including dietary tags, allergens, and price limits. Do not invent products. "
+        "If a stock question returns nothing, call again with in_stock_only false. "
+        "Do not treat lactose-free dairy as dairy-free.",
         {
             "query": {"type": "string", "description": "Keywords, such as 'ripe avocado' or 'oat milk'."},
             "category": {"type": "string", "description": "Optional category name."},
@@ -86,14 +88,19 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "Look up the signed-in customer's orders. Pass order_id for one order, "
         "or omit it to list their recent orders. Cannot read another customer's order.",
         {
-            "order_id": {"type": "string", "description": "Optional order id, e.g. ORD-5002."},
+            "order_id": {
+                "type": "string",
+                "description": "One order id, such as ORD-5002. Omit it to list this customer's orders.",
+            },
         },
         [],
     ),
     _function_tool(
         "report_issue",
         "Log a missing item, damaged item, or refund request for the signed-in customer. "
-        "This does not itself issue a refund.",
+        "Call this when the customer says an item was missing or arrived damaged. "
+        "Reading the order or the policy does not log the issue, and this does not "
+        "itself issue a refund.",
         {
             "description": {"type": "string", "description": "What went wrong, in the customer's words."},
             "order_id": {"type": "string", "description": "Optional order id the issue refers to."},
@@ -156,6 +163,16 @@ def _optional_int(value: Any) -> int | None:
     if value is None or value == "":
         return None
     return int(value)
+
+
+def _clean_order_id(value: Any) -> str | None:
+    """Treat a missing id, and the literal None some models send, as 'list orders'."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if text.lower() in {"", "none", "null"}:
+        return None
+    return text
 
 
 def _optional_float(value: Any) -> float | None:
@@ -261,9 +278,9 @@ def execute_tool(name: str, arguments: dict[str, Any], *, service: ShoppingServi
         elif name == "view_cart":
             payload = service.view_cart(customer_id)
         elif name == "check_order":
-            order_id = arguments.get("order_id")
+            order_id = _clean_order_id(arguments.get("order_id"))
             if order_id:
-                payload = service.get_order(str(order_id), customer_id=customer_id)
+                payload = service.get_order(order_id, customer_id=customer_id)
             else:
                 payload = service.list_orders(customer_id)
         elif name == "report_issue":

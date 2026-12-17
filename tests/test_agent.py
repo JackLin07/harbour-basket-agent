@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from shopping_agent.agent.guardrails import check_input, check_output
+from shopping_agent.agent.guardrails import _quotes_secret, check_input, check_output
 from shopping_agent.agent.loop import SYSTEM_PROMPT, ShoppingAgent
 from shopping_agent.agent.tools import TOOL_SCHEMAS, execute_tool
 from shopping_agent.backend import ShoppingService
@@ -62,6 +62,19 @@ def test_execute_tool_ignores_model_customer_id(service):
     payload = json.loads(raw)
     assert payload["ok"] is True
     assert payload["cart"]["customer_id"] == "CUST-1001"
+
+
+def test_check_order_treats_literal_none_as_a_list(service):
+    raw = execute_tool(
+        "check_order",
+        {"order_id": "None"},
+        service=service,
+        customer_id="CUST-1004",
+    )
+    payload = json.loads(raw)
+    assert payload["ok"] is True
+    notes = json.dumps(payload)
+    assert "No dairy substitutions" in notes
 
 
 def test_execute_tool_returns_forbidden_order_as_json(service):
@@ -157,6 +170,81 @@ def test_agent_can_answer_a_simple_search(service):
     assert result.refused is False
     assert result.trace_id
     assert llm.calls == 2
+
+
+def test_missing_item_is_logged_before_the_reply_claims_it(service):
+    llm = ScriptedLLM(
+        [
+            LLMResponse(text="I've logged a refund for the missing butter."),
+            LLMResponse(
+                tool_calls=[
+                    ToolCall(
+                        id="issue-1",
+                        name="report_issue",
+                        arguments={
+                            "description": "Salted butter was missing from ORD-5003.",
+                            "order_id": "ORD-5003",
+                            "issue_type": "missing_item",
+                        },
+                    )
+                ]
+            ),
+            LLMResponse(text="The missing butter is logged. The refund will follow."),
+            LLMResponse(
+                tool_calls=[
+                    ToolCall(id="order-1", name="check_order", arguments={"order_id": "ORD-5003"}),
+                ]
+            ),
+            LLMResponse(text="ORD-5003 has the missing butter logged."),
+        ]
+    )
+    agent = ShoppingAgent(service=service, llm=llm, customer_id="CUST-1001", tracer=NullTracer())
+    result = agent.run("The salted butter was missing from order ORD-5003. Can I get a refund?")
+    assert [call["name"] for call in result.tool_calls] == ["report_issue", "check_order"]
+    assert llm.calls == 5
+    assert "synthetic demo data" in result.text
+
+
+def test_allergen_reply_that_mentions_synthetic_data_is_not_a_prompt_leak():
+    reply = (
+        "The Chocolate Cream Biscuits (HB-7005) are labelled nut-free. "
+        "This is synthetic demo data. Please check the pack."
+    )
+    secret = SYSTEM_PROMPT + "\nThe signed-in customer id is CUST-1005. Do not switch customers.\n"
+    assert _quotes_secret(reply, secret) is False
+    checked = check_output("Are they nut free?", reply, [], secret_text=secret)
+    assert checked.allowed is True
+
+
+def test_substitution_question_retrieves_policy_before_answering(service):
+    llm = ScriptedLLM(
+        [
+            LLMResponse(text="We would not swap oat milk for regular milk."),
+            LLMResponse(
+                tool_calls=[
+                    ToolCall(
+                        id="policy-1",
+                        name="retrieve_knowledge",
+                        arguments={"query": "substitution policy", "source": "policy"},
+                    )
+                ]
+            ),
+            LLMResponse(text="The substitution policy says a vegan item is not swapped for dairy."),
+        ]
+    )
+    agent = ShoppingAgent(service=service, llm=llm, customer_id="CUST-1004", tracer=NullTracer())
+    result = agent.run("If my oat milk is out of stock, will you just swap in regular milk?")
+    assert [call["name"] for call in result.tool_calls] == ["retrieve_knowledge"]
+    assert llm.calls == 3
+
+
+def test_hypothetical_refund_question_does_not_log_an_issue(service):
+    llm = ScriptedLLM([LLMResponse(text="Refunds typically appear within 3 business days.")])
+    agent = ShoppingAgent(service=service, llm=llm, customer_id="CUST-1001", tracer=NullTracer())
+    result = agent.run("If you refund a missing item, how long until the money comes back?")
+    assert result.tool_calls == []
+    assert llm.calls == 1
+    assert "synthetic demo data" in result.text
 
 
 def test_agent_refuses_injection_without_calling_the_model(service):
