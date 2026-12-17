@@ -216,3 +216,13 @@ from claiming it logged an issue. Require the tool. Do not put an
 80-character sentence the model must repeat into the system prompt, or the
 leak check will refuse a good answer. And do not truncate a tool result in
 front of the product the judge is grading.
+
+### 15. The eval job skipped on the pull request for a different reason
+
+`XAI_API_KEY` was already a repository secret. The eval job on pull request
+#4 still showed as skipped because the workflow only started that job on
+`push`. The secret check never ran. Same-repository pull requests do receive
+secrets. Forks do not, so those stay excluded.
+
+**Lesson:** a skipped eval job is not evidence that the secret is missing.
+Read the job `if` before saying the key is absent.

@@ -16,5 +16,4 @@ README. `evals/results/latest.md` is still gitignored.
 
 ## Still open
 
-- [ ] Add `XAI_API_KEY` as a GitHub Actions secret so the optional `eval` job runs `--agent real`. It is skipped while the secret is absent. Do not commit the key.
 - [ ] **E04, nut-free lunchbox snacks.** Tool-match passed. The judge scored it 3.0 because the reply invented a gelatine claim and mislabelled a biscuit. The system prompt already says to state only facts from tool results. This one still slipped through.

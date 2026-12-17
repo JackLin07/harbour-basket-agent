@@ -89,9 +89,11 @@ implementation covers both OpenAI and Grok.
 Defaults were taken from [xAI models](https://docs.x.ai/docs/models):
 `grok-4.20-non-reasoning` is the documented high-speed, non-reasoning alias
 ($1.25 / $2.50 per 1M tokens); `grok-4.7` is the flagship judge model
-($2.00 / $6.00 per 1M). To run the optional CI eval job on Grok, add an
-`XAI_API_KEY` repository secret (Settings → Secrets and variables → Actions).
-If that is the only chat key present, CI sets `LLM_PROVIDER=xai` automatically.
+($2.00 / $6.00 per 1M). The optional CI eval job reads the `XAI_API_KEY`
+repository secret. It runs on pushes and on pull requests opened from this
+repository. Fork pull requests skip it, because GitHub does not pass secrets
+to those runs. If that is the only chat key present, CI sets
+`LLM_PROVIDER=xai` automatically.
 
 ## Architecture
 
